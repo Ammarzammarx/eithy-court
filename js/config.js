@@ -1,12 +1,14 @@
+// قائمة الشخصيات: أضف سطراً (ومجلداً في assets) لشخصية جديدة. locked = خانة قادمة
 export const CHARS = {
   violet:    { name: 'Violet',    color: '#7F9BD1' },
   marcille:  { name: 'Marcille',  color: '#8FBF8A' },
   aldebaran: { name: 'Aldebaran', color: '#C98B4E' },
   lelouch:   { name: 'Lelouch',   color: '#9B72C9' },
+  slot5:     { name: 'قريباً', locked: true },
+  slot6:     { name: 'قريباً', locked: true },
 };
-export const EITHY = 4; // رقم مقعد الإله
-export const ROOM = { w: 320, h: 180 };
-// لإضافة لعبة جديدة: أضف سطراً هنا فقط
+export const EITHY = 4;
+export const WORLD = { w: 1200, h: 800 };
 export const MINIGAMES = [
   { id: 'dance', title: 'Dance for Your Mistress' },
   { id: 'shoes', title: "Clean the Lady's Shoes" },

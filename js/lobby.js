@@ -1,65 +1,96 @@
-import { CHARS, ROOM, EITHY } from './config.js';
+import { CHARS, EITHY, WORLD } from './config.js';
 
-const sheets = {};
-for (const k in CHARS) { const i = new Image(); i.src = `./assets/${k}/lobby_sheet.png`; sheets[k] = i; }
 const keys = new Set();
 const DIRS = { KeyW: [0,-1], ArrowUp: [0,-1], KeyS: [0,1], ArrowDown: [0,1], KeyA: [-1,0], ArrowLeft: [-1,0], KeyD: [1,0], ArrowRight: [1,0] };
-addEventListener('keydown', e => {
-  if (!DIRS[e.code] || e.target.matches('input,select')) return;
-  e.preventDefault(); keys.add(e.code);
-});
+addEventListener('keydown', e => { if (DIRS[e.code] && !e.target.matches('input,select')) { e.preventDefault(); keys.add(e.code); } });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
+for (const b of document.querySelectorAll('#dpad button')) {
+  b.onpointerdown = e => { e.preventDefault(); b.setPointerCapture(e.pointerId); keys.add(b.dataset.k); };
+  b.onpointerup = b.onpointercancel = b.onlostpointercapture = () => keys.delete(b.dataset.k);
+}
 
-const anim = {}; // موضع العرض واتجاه كل مقعد
+const sprites = {};
+for (const k in CHARS) if (!CHARS[k].locked) { sprites[k] = new Image(); sprites[k].src = `./assets/${k}/sprite.png`; }
+const view = {}, trail = [], cam = { x: 600, y: 400 };
 let last = 0, sent = 0, local = null;
+const hash = (x, y) => (Math.imul(x, 374761393) ^ Math.imul(y, 668265263)) >>> 0;
 
 export function tick(t, canvas, state, net, active) {
-  const dt = Math.min((t - last) / 1000, .05); last = t;
+  const scale = Math.max(2, Math.floor(Math.min(innerWidth, innerHeight) / 220));
+  const W = Math.ceil(innerWidth / scale), H = Math.ceil(innerHeight / scale);
+  if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   const g = canvas.getContext('2d'); g.imageSmoothingEnabled = false;
-  g.fillStyle = '#1C1927'; g.fillRect(0, 0, ROOM.w, ROOM.h);
-  g.fillStyle = '#242033';
-  for (let x = 0; x < ROOM.w; x += 20) for (let y = 40; y < ROOM.h; y += 20) if ((x + y) % 40 === 0) g.fillRect(x, y, 20, 20);
-  g.fillStyle = '#D63B4D'; g.fillRect(140, 0, 40, ROOM.h);
+  const dt = Math.min((t - last) / 1000, .05); last = t;
 
+  let dx = 0, dy = 0;
+  if (state.phase === 'lobby') keys.forEach(k => { dx += DIRS[k][0]; dy += DIRS[k][1]; });
+  const n = Math.hypot(dx, dy) || 1; dx *= 90 * dt / n; dy *= 90 * dt / n;
+  const clamp = (v, max) => Math.max(0, Math.min(max, v));
   const me = state.seats[active];
-  if (active !== EITHY && me?.owner === net.id) {
+  if (active !== null && active !== EITHY && me?.owner === net.id) {
     if (local?.seat !== active) local = { seat: active, x: me.x, y: me.y };
-    let dx = 0, dy = 0;
-    keys.forEach(k => { dx += DIRS[k][0]; dy += DIRS[k][1]; });
-    if (dx || dy) {
-      const n = Math.hypot(dx, dy) || 1;
-      local.x = Math.max(8, Math.min(ROOM.w - 8, local.x + dx / n * 70 * dt));
-      local.y = Math.max(40, Math.min(ROOM.h - 8, local.y + dy / n * 70 * dt));
-    }
-    if (t - sent > 70 && (Math.abs(local.x - me.x) > .5 || Math.abs(local.y - me.y) > .5)) {
-      sent = t; net.send({ type: 'move', seat: active, x: local.x, y: local.y });
-    }
-  } else local = null;
+    local.x = clamp(local.x + dx, WORLD.w); local.y = clamp(local.y + dy, WORLD.h);
+    if (t - sent > 70 && Math.hypot(local.x - me.x, local.y - me.y) > .5) { sent = t; net.send({ type: 'move', seat: active, x: local.x, y: local.y }); }
+    cam.x = local.x; cam.y = local.y;
+  } else { local = null; cam.x = clamp(cam.x + dx, WORLD.w); cam.y = clamp(cam.y + dy, WORLD.h); }
 
-  state.seats.slice(0, EITHY).map((s, i) => ({ s, i })).filter(o => o.s.owner)
-    .sort((a, b) => a.s.y - b.s.y).forEach(({ s, i }) => {
-      const p = local?.seat === i ? local : s;
-      const a = anim[i] ||= { x: p.x, y: p.y, dir: 0 };
-      const dx = p.x - a.x, dy = p.y - a.y, moving = Math.hypot(dx, dy) > .3;
-      if (moving) a.dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 0);
-      a.x += dx * .4; a.y += dy * .4;
-      draw(g, s, Math.round(a.x), Math.round(a.y), a.dir, moving ? Math.floor(t / 130) % 4 : 0);
-    });
-}
-// lobby_sheet: شبكة 4×4، الصفوف: أسفل، يسار، يمين، أعلى
-function draw(g, s, x, y, dir, frame) {
-  const img = sheets[s.char];
-  if (img.complete && img.naturalWidth) {
-    const w = img.naturalWidth / 4, h = img.naturalHeight / 4;
-    g.drawImage(img, frame * w, dir * h, w, h, x - 16, y - 30, 32, 32);
-  } else {
-    const step = frame % 2;
-    g.fillStyle = CHARS[s.char].color; g.fillRect(x - 6, y - 14, 12, 11);
-    g.fillStyle = '#EEE8DC'; g.fillRect(x - 5, y - 23, 10, 9);
-    g.fillStyle = '#12101A'; g.fillRect(x - 5, y - 3, 4, 4 - step); g.fillRect(x + 1, y - 3, 4, 3 + step);
-    if (dir !== 3) { g.fillRect(x - 3 + (dir === 2) * 2 - (dir === 1) * 2, y - 20, 2, 2); g.fillRect(x + 1 + (dir === 2) * 2 - (dir === 1) * 2, y - 20, 2, 2); }
+  const actors = [];
+  state.seats.slice(0, EITHY).forEach((s, i) => {
+    if (!s.owner) { delete view[i]; return; }
+    const p = local?.seat === i ? local : s;
+    const v = view[i] ||= { x: p.x, y: p.y, face: 1, turn: 1, drop: 0 };
+    const mx = p.x - v.x, my = p.y - v.y;
+    v.moving = Math.hypot(mx, my) > .3;
+    if (Math.abs(mx) > .2) v.face = Math.sign(mx);
+    v.x += mx * .4; v.y += my * .4; v.turn += (v.face - v.turn) * .25;
+    if (v.moving && t - v.drop > 110) { v.drop = t; trail.push({ x: v.x, y: v.y, t }); }
+    actors.push({ s, v });
+  });
+  while (trail.length && t - trail[0].t > 1800) trail.shift();
+
+  const ox = Math.round(cam.x - W / 2), oy = Math.round(cam.y - H / 2);
+  g.fillStyle = '#0B1410'; g.fillRect(0, 0, W, H);
+  for (const p of trail) {
+    const age = (t - p.t) / 1800;
+    g.strokeStyle = `rgba(120,170,140,${(1 - age) * .25})`;
+    g.beginPath(); g.ellipse(p.x - ox, p.y - oy, 4 + age * 14, 2 + age * 6, 0, 0, 7); g.stroke();
   }
-  g.font = '8px sans-serif'; g.textAlign = 'center'; g.fillStyle = s.ready ? '#E0B85A' : '#EEE8DC';
-  g.fillText(CHARS[s.char].name + (s.ready ? ' ✓' : ''), x, y - 33 < 8 ? y + 10 : y - 33);
+  const push = [...actors.map(a => ({ x: a.v.x, y: a.v.y, k: 1 })), ...trail.map(p => ({ x: p.x, y: p.y, k: 1 - (t - p.t) / 1800 }))];
+  const C = 9;
+  for (let cy = Math.floor(oy / C) - 1; cy * C < oy + H + 9; cy++)
+    for (let cx = Math.floor(ox / C) - 1; cx * C < ox + W + 9; cx++) {
+      const h = hash(cx, cy), x = cx * C + h % C, y = cy * C + (h >>> 8) % C, len = 4 + (h >>> 16) % 5;
+      let bend = Math.sin(t / 700 + x / 23 + y / 31) * 1.5, flat = 0;
+      for (const p of push) {
+        const ax = x - p.x, ay = y - p.y;
+        if (Math.abs(ax) < 14 && Math.abs(ay) < 9) {
+          const f = (1 - Math.abs(ax) / 14) * p.k;
+          if (f > flat) { flat = f; bend += (ax < 0 ? -5 : 5) * f; }
+        }
+      }
+      g.strokeStyle = ['#13221A', '#193023', '#21402D'][h % 3];
+      g.beginPath(); g.moveTo(x - ox + .5, y - oy);
+      g.quadraticCurveTo(x - ox, y - oy - len / 2, x - ox + bend, y - oy - len * (1 - flat * .6)); g.stroke();
+    }
+
+  actors.sort((a, b) => a.v.y - b.v.y).forEach(({ s, v }) => {
+    const x = Math.round(v.x - ox), y = Math.round(v.y - oy), img = sprites[s.char];
+    const hop = v.moving ? Math.round(Math.abs(Math.sin(t / 90)) * 3) : 0;
+    g.fillStyle = '#0008'; g.fillRect(x - 8, y - 1, 16, 3);
+    g.save(); g.translate(x, y - hop); g.scale(Math.abs(v.turn) < .1 ? .1 : v.turn, 1); // انقلاب اللوح الكرتوني
+    if (img.complete && img.naturalWidth) {
+      const frames = Math.max(1, Math.round(img.naturalWidth / img.naturalHeight)), w = img.naturalWidth / frames;
+      const f = v.moving ? Math.floor(t / 140) % frames : 0, dw = 36 * w / img.naturalHeight;
+      g.drawImage(img, f * w, 0, w, img.naturalHeight, -dw / 2, -36, dw, 36);
+    } else {
+      const box = (c, a, b, w, h) => { g.fillStyle = c; g.fillRect(a, b, w, h); };
+      box('#EEE8DC', -9, -30, 18, 30); box('#12101A', -8, -29, 16, 28);
+      box(CHARS[s.char].color, -7, -15, 14, 11); box('#E8CFB5', -6, -26, 12, 11);
+      box(CHARS[s.char].color, -7, -28, 14, 5); box('#12101A', -3, -21, 2, 3); box('#12101A', 3, -21, 2, 3);
+    }
+    g.restore();
+    g.font = '8px sans-serif'; g.textAlign = 'center'; g.fillStyle = s.ready ? '#E0B85A' : '#EEE8DC';
+    g.fillText(CHARS[s.char].name + (s.ready ? ' ✓' : ''), x, y - 41);
+  });
 }

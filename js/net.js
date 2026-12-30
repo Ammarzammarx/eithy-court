@@ -4,7 +4,7 @@ const PREFIX = 'eithy-court-';
 const log = where => err => console.error(`[net:${where}]`, err);
 
 export function solo(onState) {
-  const state = newState();
+  const state = newState('solo');
   return { id: 'solo', code: 'SOLO', solo: true,
     send(a) { if (apply(state, { ...a, solo: true }, 'solo')) onState(state); },
     start() { onState(state); } };
@@ -14,7 +14,7 @@ export function host(onState, onStatus) {
   const code = Math.random().toString(36).slice(2, 7).toUpperCase();
   const peer = new Peer(PREFIX + code);
   const conns = new Set();
-  let state = newState();
+  let state = newState('host');
   const publish = () => { onState(state); conns.forEach(c => c.open && c.send({ type: 'state', state })); };
   peer.on('open', () => { onStatus(`رمز الغرفة: ${code}`); publish(); });
   peer.on('error', e => { log('host')(e); onStatus('تعذّر إنشاء الغرفة، حدّث الصفحة وحاول مجدداً'); });
