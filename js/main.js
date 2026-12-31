@@ -43,7 +43,7 @@ function picker() {
   modal.replaceChildren(box(el('h2', {}, state.phase !== 'lobby' ? 'الجولة جارية، انتظر' : full ? 'المقاعد ممتلئة' : 'اختر شخصيتك'),
     el('div', { className: 'grid' }, ...Object.entries(CHARS).map(([k, c]) => {
       const b = btn('', () => { pick = k; picker(); }, { disabled: c.locked || taken(k), className: pick === k ? 'on' : '' });
-      if (!c.locked) { const img = el('img', { src: `./assets/${k}/master.png`, alt: '' }); img.onerror = () => img.remove(); b.append(img); }
+      if (!c.locked) { const img = el('img', { src: `./assets/${k}/master.jpg`, alt: '' }); img.onerror = () => img.remove(); b.append(img); }
       b.append(c.name); return b;
     })),
     el('div', { className: 'row' },
@@ -103,7 +103,7 @@ function render() {
   if (isEithy) bar.append(toggle('control', 'حكم الإلهة'), toggle('banter', 'العبارات'));
   if (net.solo) {
     bar.append(btn('+ لاعب', () => { adding = true; picker(); }, { disabled: !lobby || seated(state).length >= 4 }),
-      btn('كاميرا إيثي', () => { active = EITHY; sig = ''; onState(state); }, { className: active === EITHY ? 'on' : '' }),
+      btn('حرّك إيثي', () => { active = EITHY; sig = ''; onState(state); }, { className: active === EITHY ? 'on' : '' }),
       ...state.seats.slice(0, EITHY).flatMap((s, i) => s.owner ? [btn(who(i), () => { active = i; sig = ''; onState(state); }, { className: active === i ? 'on' : '' })] : []));
   }
   if (lobby && active !== null && active !== EITHY && state.seats[active].owner === net.id)

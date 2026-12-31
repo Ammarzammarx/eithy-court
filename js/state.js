@@ -21,7 +21,7 @@ export function apply(s, a, from) {
       return true;
     }
     case 'move':
-      if (!mine || s.phase !== 'lobby' || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return false;
+      if (seat?.owner !== from || s.phase !== 'lobby' || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return false;
       seat.x = Math.max(0, Math.min(WORLD.w, a.x)); seat.y = Math.max(0, Math.min(WORLD.h, a.y));
       return true;
     case 'ready':
