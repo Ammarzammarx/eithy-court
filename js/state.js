@@ -1,4 +1,4 @@
-import { EITHY, WORLD, CHARS } from './config.js';
+import { EITHY, CHARS, BOUNDS, MINIGAMES } from './config.js';
 
 export const newState = owner => ({
   phase: 'lobby', round: null, taunt: null,
@@ -22,13 +22,13 @@ export function apply(s, a, from) {
     }
     case 'move':
       if (seat?.owner !== from || s.phase !== 'lobby' || !Number.isFinite(a.x) || !Number.isFinite(a.y)) return false;
-      seat.x = Math.max(0, Math.min(WORLD.w, a.x)); seat.y = Math.max(0, Math.min(WORLD.h, a.y));
+      seat.x = Math.max(BOUNDS.minX, Math.min(BOUNDS.maxX, a.x)); seat.y = Math.max(BOUNDS.minY, Math.min(BOUNDS.maxY, a.y));
       return true;
     case 'ready':
       if (!mine) return false;
       seat.ready = !seat.ready; return true;
     case 'start':
-      if (!isEithy || !seated(s).length) return false;
+      if (!isEithy || !seated(s).length || !MINIGAMES.some(m => m.id === a.roundConfig?.gameId && !m.locked)) return false;
       s.phase = 'game'; s.round = a.roundConfig; s.taunt = null; return true;
     case 'taunt':
       if (!isEithy) return false;

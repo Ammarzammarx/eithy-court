@@ -3,6 +3,8 @@ import * as Net from './net.js';
 import * as Voice from './voice.js';
 import { seated } from './state.js';
 import { el, select } from './ui.js';
+import { controls, save as saveControls, rebind, PRESETS } from './controls.js';
+import { VERSION } from './config.js';
 import { tick } from './lobby.js';
 
 const $ = id => document.getElementById(id);
@@ -66,8 +68,37 @@ function control() {
   const start = () => net.send({ type: 'start', roundConfig: { gameId: cfg.game,
     players: state.seats.slice(0, EITHY).flatMap((s, seat) => s.owner ? [{ seat, char: s.char, ...cfg.players[seat] }] : []) } });
   return box(el('h2', {}, 'حكم الإلهة'), lines,
-    select('اللعبة', Object.fromEntries(MINIGAMES.map(m => [m.id, m.title])), cfg.game, v => cfg.game = v),
+    gameSelect(),
+    ...MINIGAMES.filter(m => m.locked).map(m => el('div', { className: 'soon', title: m.note }, el('b', {}, `${m.title} (قريباً)`), el('div', {}, m.note))),
     ...rows, btn(`ابدأ الجولة (${seated(state).length})`, start, { className: 'primary', disabled: !seated(state).length }));
+}
+
+function gameSelect() {
+  const node = select('اللعبة', Object.fromEntries(MINIGAMES.map(m => [m.id, m.locked ? `${m.title} (قريباً)` : m.title])), cfg.game, v => cfg.game = v);
+  for (const m of MINIGAMES) if (m.locked) node.querySelector(`option[value="${m.id}"]`).disabled = true;
+  return node;
+}
+
+// اختيار طريقة التحكم ومفاتيح الحركة
+function settings() {
+  const wrap = el('div');
+  const label = code => code.replace(/^Key|^Digit/, '');
+  const names = { up: 'أعلى', left: 'يسار', down: 'أسفل', right: 'يمين' };
+  const draw = (waiting) => {
+    const choose = (text, on, fn) => btn(text, () => { fn(); saveControls(); draw(); }, { className: on ? 'on' : '' });
+    const same = p => JSON.stringify(controls.keys) === JSON.stringify(PRESETS[p]);
+    wrap.replaceChildren(el('div', { className: 'row' },
+      choose('موبايل / لمس', controls.mode === 'touch', () => controls.mode = 'touch'),
+      choose('كمبيوتر', controls.mode === 'pc', () => controls.mode = 'pc')));
+    if (controls.mode !== 'pc') return;
+    wrap.append(el('div', { className: 'row' },
+      choose('WASD', same('wasd'), () => controls.keys = { ...PRESETS.wasd }),
+      choose('الأسهم', same('arrows'), () => controls.keys = { ...PRESETS.arrows }),
+      btn('تخصيص', () => rebind(draw))),
+      el('div', {}, waiting ? `اضغط مفتاح: ${names[waiting]} (Esc للإلغاء)` : Object.keys(names).map(d => `${names[d]}: ${label(controls.keys[d])}`).join('، ')));
+  };
+  draw();
+  return wrap;
 }
 
 function banter() {
@@ -126,7 +157,7 @@ function render() {
   if (isEithy && open === 'banter') kids.push(banter());
   const scroll = hud.scrollTop;
   hud.replaceChildren(...kids); hud.scrollTop = scroll;
-  $('dpad').hidden = !lobby;
+  $('dpad').hidden = !lobby || controls.mode !== 'touch';
   picker();
 }
 
@@ -139,7 +170,7 @@ function menu() {
     if (net.solo) status('تجربة فردية: أضف لاعبين وبدّل بينهم');
   };
   modal.hidden = false;
-  modal.replaceChildren(box(el('h2', {}, 'بلاط إيثي'),
+  modal.replaceChildren(box(el('h2', {}, 'بلاط إيثي'), el('small', { dir: 'ltr' }, VERSION), settings(),
     el('label', { className: 'row' }, test, 'تجربة فردية'),
     btn('أنشئ غرفة (أنت إيثي)', () => begin(() => test.checked ? Net.solo(onState) : Net.host(onState, status)), { className: 'primary' }),
     el('div', { className: 'row' }, code, btn('انضم', () => {
@@ -152,4 +183,5 @@ requestAnimationFrame(function loop(t) {
   if (state) tick(t, canvas, state, net, active);
   requestAnimationFrame(loop);
 });
+$('version').textContent = VERSION;
 menu();
